@@ -1,0 +1,67 @@
+# Load libraries
+library(tidyverse)  # For data manipulation and visualization
+library(corrplot)   # For correlation heatmap
+
+# Load data
+df <- read_csv("Indian_Credit_Card_Default_Synthetic.csv")
+
+# Quick overview
+head(df)
+str(df)
+summary(df)
+
+# Select numeric columns for covariance
+numeric_vars <- c("Age", "Credit_Limit_INR", "Utilization_Percent", 
+                  "Min_Due_Paid_Flag", "DPD_Last_Month", "DPD_3M_Avg", "Default_Flag")
+df_numeric <- df %>% select(all_of(numeric_vars))
+
+# Convert Income_Slab to ordered factor (for modeling)
+df$Income_Slab_INR <- factor(df$Income_Slab_INR, 
+                             levels = c("<3L", "3-6L", "6-10L", "10-20L", ">20L"), 
+                             ordered = TRUE)
+
+
+# Covariance matrix (raw covariances)
+cov_matrix <- cov(df_numeric)
+print("Covariance Matrix:")
+print(round(cov_matrix, 2))
+
+# Correlation matrix
+cor_matrix <- cor(df_numeric)
+print("Correlation Matrix:")
+print(round(cor_matrix, 3))
+
+# Visualize correlation heatmap
+corrplot(cor_matrix, method = "color", type = "upper", 
+         tl.cex = 0.8, tl.col = "black", 
+         addCoef.col = "black", number.cex = 0.7)
+
+
+# Fit simple linear model (treat Default_Flag as continuous for simplicity; use glm for logistic if binary focus)
+model <- lm(Default_Flag ~ Age + Credit_Limit_INR + Utilization_Percent + 
+              Min_Due_Paid_Flag + DPD_Last_Month + DPD_3M_Avg + Income_Slab_INR, 
+            data = df)
+
+# Summary
+summary(model)
+
+# Predictions and basic eval (R-squared from covariances)
+predictions <- predict(model)
+rmse <- sqrt(mean((df$Default_Flag - predictions)^2))
+cat("RMSE:", round(rmse, 3), "\n")
+
+
+# Boxplot: Default by Utilization (high covariance var)
+ggplot(df, aes(x = factor(Default_Flag), y = Utilization_Percent, fill = factor(Default_Flag))) +
+  geom_boxplot() + labs(title = "Utilization % by Default Status", x = "Default Flag", y = "Utilization %") +
+  theme_minimal()
+
+# Barplot: Default rate by Income Slab
+df %>% count(Income_Slab_INR, Default_Flag) %>%
+  group_by(Income_Slab_INR) %>%
+  mutate(prop = n / sum(n)) %>%
+  filter(Default_Flag == 1) %>%
+  ggplot(aes(x = Income_Slab_INR, y = prop, fill = Income_Slab_INR)) +
+  geom_col() + labs(title = "Default Rate by Income Slab", y = "Default Proportion") +
+  theme_minimal()
+
